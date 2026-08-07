@@ -36,11 +36,11 @@ jobs:
 
     steps:
       - name: Check out wrapper repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Go for CGO smoke tests
         if: matrix.cgo
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: '1.26.x'
           cache: false
@@ -52,7 +52,7 @@ jobs:
       - name: Build and package
         env:
           STRIP_MODE: require
-        run: make package TARGET=${{ matrix.target }}
+        run: ./scripts/ci-build.sh '${{ matrix.target }}'
 
       - name: Validate package and native consumers
         run: make test TARGET=${{ matrix.target }}
@@ -62,10 +62,9 @@ jobs:
         run: make test-full TARGET=${{ matrix.target }}
 
       - name: Upload checked package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: libghostty-vt-${{ matrix.target }}
           path: dist/*.tar.gz
           if-no-files-found: error
           retention-days: 7
-

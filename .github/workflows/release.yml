@@ -32,7 +32,7 @@ jobs:
       release_tag: ${{ steps.context.outputs.release_tag }}
     steps:
       - name: Check out wrapper repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Resolve and validate release context
         id: context
@@ -80,11 +80,11 @@ jobs:
 
     steps:
       - name: Check out wrapper repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Go for CGO smoke tests
         if: matrix.cgo
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: '1.26.x'
           cache: false
@@ -96,7 +96,7 @@ jobs:
       - name: Build and package release asset
         env:
           STRIP_MODE: require
-        run: make package TARGET=${{ matrix.target }}
+        run: ./scripts/ci-build.sh '${{ matrix.target }}'
 
       - name: Validate package and native consumers
         run: make test TARGET=${{ matrix.target }}
@@ -106,7 +106,7 @@ jobs:
         run: make test-full TARGET=${{ matrix.target }}
 
       - name: Upload release job artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.target }}
           path: dist/*.tar.gz
@@ -123,10 +123,10 @@ jobs:
       RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
     steps:
       - name: Check out wrapper repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Download all release assets
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: dist
