@@ -1,0 +1,7 @@
+# package_target          zig_target                    os       arch     libc
+darwin-arm64              aarch64-macos.12.0             darwin   arm64    none
+linux-amd64-glibc         x86_64-linux-gnu.2.17          linux    amd64    glibc
+linux-arm64-glibc         aarch64-linux-gnu.2.17         linux    arm64    glibc
+linux-amd64-musl          x86_64-linux-musl              linux    amd64    musl
+linux-arm64-musl          aarch64-linux-musl             linux    arm64    musl
+
