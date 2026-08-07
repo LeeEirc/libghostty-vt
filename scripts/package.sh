@@ -13,6 +13,45 @@ read -r _ zig_target target_os target_arch target_libc <<<"$(target_row "${packa
 require_command jq
 require_command tar
 
+strip_static_archive() {
+    local archive=$1
+    local output=$2
+    local objcopy_tool=$3
+    local zig_bin=$4
+    local work_dir member member_name existing
+    local -a members=()
+
+    work_dir=$(mktemp -d "${target_root}/strip-static.XXXXXX")
+    if ! (
+        while IFS= read -r member; do
+            [[ -n ${member} ]] || continue
+            member_name=${member##*/}
+            for existing in "${members[@]}"; do
+                [[ ${existing} != "${member_name}" ]] ||
+                    die "duplicate static archive member name: ${member_name}"
+            done
+            members+=("${member_name}")
+        done < <("${zig_bin}" ar t "${archive}")
+
+        ((${#members[@]} > 0)) || die "static archive is empty: ${archive}"
+        "${zig_bin}" ar x "${archive}" --output "${work_dir}"
+        for member_name in "${members[@]}"; do
+            [[ -f ${work_dir}/${member_name} ]] ||
+                die "failed to extract static archive member: ${member_name}"
+            "${objcopy_tool}" --strip-debug "${work_dir}/${member_name}"
+        done
+        rm -f -- "${output}"
+        (
+            cd "${work_dir}"
+            "${zig_bin}" ar rcs "${output}" "${members[@]}"
+        )
+    ); then
+        rm -rf -- "${work_dir}"
+        return 1
+    fi
+    rm -rf -- "${work_dir}"
+}
+
 target_root=$(build_root "${package_target}")
 prefix=${target_root}/install
 [[ -d ${prefix} ]] || prefix=$(${SCRIPT_DIR}/build.sh "${package_target}")
@@ -45,6 +84,7 @@ if [[ ${target_os} == linux ]]; then
         arm64:x86_64) command -v aarch64-linux-gnu-objcopy >/dev/null 2>&1 && objcopy_tool=aarch64-linux-gnu-objcopy ;;
     esac
     if [[ -n ${objcopy_tool} ]]; then
+        zig_bin=$(zig_exe)
         shared_real=$(shared_library "${package_root}/lib" "${target_os}") ||
             die "versioned Linux shared library is missing"
         shared_name=$(basename -- "${shared_real}")
@@ -55,7 +95,11 @@ if [[ ${target_os} == linux ]]; then
             "${objcopy_tool}" --add-gnu-debuglink="${symbols_root}/lib/${shared_name}.debug" "${shared_name}"
         )
         cp -- "${package_root}/lib/libghostty-vt.a" "${symbols_root}/lib/libghostty-vt.a"
-        "${objcopy_tool}" --strip-debug "${package_root}/lib/libghostty-vt.a"
+        strip_static_archive \
+            "${symbols_root}/lib/libghostty-vt.a" \
+            "${package_root}/lib/libghostty-vt.a" \
+            "${objcopy_tool}" \
+            "${zig_bin}"
         stripped=true
     fi
 elif [[ ${target_os} == darwin && $(uname -s) == Darwin ]]; then
