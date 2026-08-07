@@ -3,7 +3,7 @@ SHELL := /usr/bin/env bash
 
 TARGETS := $(shell awk '$$1 !~ /^\#/ && NF { print $$1 }' config/targets.tsv)
 
-.PHONY: help print-config list-targets bootstrap fetch build build-all clean
+.PHONY: help print-config list-targets bootstrap fetch build build-all package package-all test test-full checksums release-assets clean
 
 help: ## Show available targets
 	@awk 'BEGIN { FS = ":.*##"; printf "Usage: make <target>\n\n" } /^[a-zA-Z0-9_-]+:.*##/ { printf "  %-18s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -27,6 +27,24 @@ build: ## Build one target: make build TARGET=linux-amd64-glibc
 build-all: ## Cross-compile all configured targets
 	@set -e; for target in $(TARGETS); do ./scripts/build.sh "$$target"; done
 
+package: ## Package one target: make package TARGET=linux-amd64-glibc
+	@test -n "$(TARGET)" || { echo 'TARGET is required' >&2; exit 2; }
+	@./scripts/package.sh "$(TARGET)"
+
+package-all: ## Package all configured targets
+	@set -e; for target in $(TARGETS); do ./scripts/package.sh "$$target"; done
+
+test: ## Check one packaged target: make test TARGET=linux-amd64-glibc
+	@test -n "$(TARGET)" || { echo 'TARGET is required' >&2; exit 2; }
+	@./scripts/test-package.sh "$(TARGET)"
+
+test-full: test ## Run the selected Linux package in its baseline Docker image
+	@./scripts/test-container.sh "$(TARGET)"
+
+checksums: ## Generate SHA256SUMS for all release archives
+	@./scripts/checksums.sh
+
+release-assets: package-all checksums ## Build all release archives and checksums
+
 clean: ## Remove generated build and dist directories (preserves caches)
 	@rm -rf -- "$(CURDIR)/build" "$(CURDIR)/dist"
-
