@@ -37,9 +37,7 @@ note "building ${package_target} (${zig_target})"
 
 [[ -d ${prefix}/include/ghostty ]] || die "Ghostty headers were not installed"
 [[ -f ${prefix}/lib/libghostty-vt.a ]] || die "Ghostty static library was not installed"
-find "${prefix}/lib" -maxdepth 1 -type f \( \
-    -name 'libghostty-vt*.so*' -o -name 'libghostty-vt*.dylib' \
-\) | grep -q . ||
+shared_library "${prefix}/lib" "${target_os}" >/dev/null ||
     die "Ghostty shared library was not installed"
 
 note "built ${package_target}: ${prefix}"

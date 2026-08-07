@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-14
+            cgo: true
+          - target: linux-amd64-glibc
+            runner: ubuntu-24.04
+            cgo: true
+          - target: linux-arm64-glibc
+            runner: ubuntu-24.04-arm
+            cgo: false
+          - target: linux-amd64-musl
+            runner: ubuntu-24.04
+            cgo: false
+          - target: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+            cgo: false
+
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out wrapper repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go for CGO smoke tests
+        if: matrix.cgo
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+
+      - name: Ensure pkg-config is available on macOS
+        if: runner.os == 'macOS'
+        run: command -v pkg-config >/dev/null || brew install pkg-config
+
+      - name: Build and package
+        env:
+          STRIP_MODE: require
+        run: make package TARGET=${{ matrix.target }}
+
+      - name: Validate package and native consumers
+        run: make test TARGET=${{ matrix.target }}
+
+      - name: Validate Linux baseline container
+        if: runner.os == 'Linux'
+        run: make test-full TARGET=${{ matrix.target }}
+
+      - name: Upload checked package
+        uses: actions/upload-artifact@v4
+        with:
+          name: libghostty-vt-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+

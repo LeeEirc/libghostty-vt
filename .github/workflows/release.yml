@@ -1,0 +1,170 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'ghostty-*-zig-*'
+  workflow_dispatch:
+    inputs:
+      zig_version:
+        description: 'Zig release version; empty uses config/versions.env'
+        required: false
+        type: string
+      ghostty_commit:
+        description: 'Full 40-character Ghostty commit; empty uses config/versions.env'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}-${{ inputs.ghostty_commit }}-${{ inputs.zig_version }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      zig_version: ${{ steps.context.outputs.zig_version }}
+      ghostty_commit: ${{ steps.context.outputs.ghostty_commit }}
+      short_commit: ${{ steps.context.outputs.short_commit }}
+      release_tag: ${{ steps.context.outputs.release_tag }}
+    steps:
+      - name: Check out wrapper repository
+        uses: actions/checkout@v4
+
+      - name: Resolve and validate release context
+        id: context
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          ZIG_OVERRIDE: ${{ inputs.zig_version }}
+          GHOSTTY_OVERRIDE: ${{ inputs.ghostty_commit }}
+        run: ./scripts/release-context.sh "$EVENT_NAME" "$REF_NAME" "$ZIG_OVERRIDE" "$GHOSTTY_OVERRIDE"
+
+      - name: Show release context
+        run: |
+          echo 'Release tag: ${{ steps.context.outputs.release_tag }}'
+          echo 'Ghostty: ${{ steps.context.outputs.ghostty_commit }}'
+          echo 'Zig: ${{ steps.context.outputs.zig_version }}'
+
+  build:
+    name: ${{ matrix.target }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-14
+            cgo: true
+          - target: linux-amd64-glibc
+            runner: ubuntu-24.04
+            cgo: true
+          - target: linux-arm64-glibc
+            runner: ubuntu-24.04-arm
+            cgo: false
+          - target: linux-amd64-musl
+            runner: ubuntu-24.04
+            cgo: false
+          - target: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+            cgo: false
+
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      ZIG_VERSION: ${{ needs.prepare.outputs.zig_version }}
+      GHOSTTY_COMMIT: ${{ needs.prepare.outputs.ghostty_commit }}
+
+    steps:
+      - name: Check out wrapper repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go for CGO smoke tests
+        if: matrix.cgo
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+
+      - name: Ensure pkg-config is available on macOS
+        if: runner.os == 'macOS'
+        run: command -v pkg-config >/dev/null || brew install pkg-config
+
+      - name: Build and package release asset
+        env:
+          STRIP_MODE: require
+        run: make package TARGET=${{ matrix.target }}
+
+      - name: Validate package and native consumers
+        run: make test TARGET=${{ matrix.target }}
+
+      - name: Validate Linux baseline container
+        if: runner.os == 'Linux'
+        run: make test-full TARGET=${{ matrix.target }}
+
+      - name: Upload release job artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ZIG_VERSION: ${{ needs.prepare.outputs.zig_version }}
+      GHOSTTY_COMMIT: ${{ needs.prepare.outputs.ghostty_commit }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+    steps:
+      - name: Check out wrapper repository
+        uses: actions/checkout@v4
+
+      - name: Download all release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify the complete asset matrix
+        run: |
+          source scripts/lib/common.sh
+          for target in $(list_targets); do
+            base="dist/libghostty-vt-$(short_commit)-zig-${ZIG_VERSION}-${target}"
+            test -f "${base}.tar.gz"
+            test -f "${base}.symbols.tar.gz"
+          done
+          test "$(find dist -maxdepth 1 -type f -name '*.tar.gz' | wc -l)" -eq 10
+          ./scripts/checksums.sh
+          (cd dist && sha256sum -c SHA256SUMS)
+
+      - name: Create or update GitHub Release
+        run: |
+          notes=$(mktemp)
+          printf '%s\n' \
+            "Prebuilt libghostty-vt libraries." \
+            "" \
+            "- Ghostty: ${GHOSTTY_COMMIT}" \
+            "- Zig: ${ZIG_VERSION}" \
+            "- Optimization: ReleaseFast, baseline CPU" \
+            "- Linux glibc baseline: 2.17" \
+            "- macOS deployment target: 12.0" > "${notes}"
+
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release edit "${RELEASE_TAG}" \
+              --title "libghostty-vt ${RELEASE_TAG}" \
+              --notes-file "${notes}"
+          else
+            gh release create "${RELEASE_TAG}" \
+              --target "${GITHUB_SHA}" \
+              --title "libghostty-vt ${RELEASE_TAG}" \
+              --notes-file "${notes}"
+          fi
+
+          gh release upload "${RELEASE_TAG}" dist/*.tar.gz dist/SHA256SUMS --clobber

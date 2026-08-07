@@ -45,8 +45,8 @@ if [[ ${target_os} == linux ]]; then
         arm64:x86_64) command -v aarch64-linux-gnu-objcopy >/dev/null 2>&1 && objcopy_tool=aarch64-linux-gnu-objcopy ;;
     esac
     if [[ -n ${objcopy_tool} ]]; then
-        shared_real=$(find "${package_root}/lib" -maxdepth 1 -type f -name 'libghostty-vt.so.*' | head -n 1)
-        [[ -n ${shared_real} ]] || die "versioned Linux shared library is missing"
+        shared_real=$(shared_library "${package_root}/lib" "${target_os}") ||
+            die "versioned Linux shared library is missing"
         shared_name=$(basename -- "${shared_real}")
         "${objcopy_tool}" --only-keep-debug "${shared_real}" "${symbols_root}/lib/${shared_name}.debug"
         "${objcopy_tool}" --strip-debug --strip-unneeded "${shared_real}"
@@ -60,8 +60,8 @@ if [[ ${target_os} == linux ]]; then
     fi
 elif [[ ${target_os} == darwin && $(uname -s) == Darwin ]]; then
     require_command dsymutil
-    shared_real=$(find "${package_root}/lib" -maxdepth 1 -type f -name 'libghostty-vt*.dylib' | head -n 1)
-    [[ -n ${shared_real} ]] || die "versioned Darwin shared library is missing"
+    shared_real=$(shared_library "${package_root}/lib" "${target_os}") ||
+        die "versioned Darwin shared library is missing"
     shared_name=$(basename -- "${shared_real}")
     dsymutil "${shared_real}" -o "${symbols_root}/lib/${shared_name}.dSYM"
     strip -S "${shared_real}"
@@ -76,7 +76,8 @@ if [[ ${stripped} != true ]]; then
     fi
     note "no symbol tool for ${package_target}; keeping libraries unstripped"
     cp -- "${package_root}/lib/libghostty-vt.a" "${symbols_root}/lib/libghostty-vt.a"
-    shared_real=$(find "${package_root}/lib" -maxdepth 1 -type f \( -name 'libghostty-vt.so.*' -o -name 'libghostty-vt*.dylib' \) | head -n 1)
+    shared_real=$(shared_library "${package_root}/lib" "${target_os}") ||
+        die "shared library is missing"
     cp -- "${shared_real}" "${symbols_root}/lib/$(basename -- "${shared_real}")"
 fi
 

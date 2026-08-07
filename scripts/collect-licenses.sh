@@ -13,7 +13,6 @@ zig_dir=$(zig_root)
 package_cache=${CACHE_DIR}/zig-global/p
 
 require_command curl
-require_command sha256sum
 
 [[ -f ${source_dir}/LICENSE ]] || die "Ghostty LICENSE is missing; run make fetch/build first"
 [[ -f ${zig_dir}/LICENSE ]] || die "Zig LICENSE is missing; run make bootstrap/build first"
@@ -59,16 +58,14 @@ fi
 while read -r component filename expected_sha url; do
     [[ -n ${component} && ${component:0:1} != '#' ]] || continue
     cached=${CACHE_DIR}/downloads/licenses/${expected_sha}
-    if [[ ! -f ${cached} ]] ||
-        ! printf '%s  %s\n' "${expected_sha}" "${cached}" | sha256sum --check --status; then
+    if [[ ! -f ${cached} ]] || ! verify_sha256 "${expected_sha}" "${cached}"; then
         note "downloading ${component}/${filename} license"
         partial=${cached}.partial
         curl --fail --location --retry 5 --retry-all-errors --output "${partial}" "${url}"
-        printf '%s  %s\n' "${expected_sha}" "${partial}" | sha256sum --check --status ||
+        verify_sha256 "${expected_sha}" "${partial}" ||
             die "license checksum mismatch: ${component}/${filename}"
         mv -- "${partial}" "${cached}"
     fi
     mkdir -p -- "${destination}/third-party/${component}"
     cp -- "${cached}" "${destination}/third-party/${component}/${filename}"
 done < "${PROJECT_ROOT}/config/remote-licenses.tsv"
-

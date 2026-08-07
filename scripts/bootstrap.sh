@@ -8,7 +8,6 @@ source "${SCRIPT_DIR}/lib/common.sh"
 
 require_command curl
 require_command jq
-require_command sha256sum
 require_command tar
 
 zig_dir=$(zig_root)
@@ -45,13 +44,12 @@ sha256=$(jq -er --arg version "${ZIG_VERSION}" --arg host "${host_key}" \
     '.[$version][$host].shasum' "${index_tmp}") ||
     die "Zig ${ZIG_VERSION} metadata has no SHA-256 for ${host_key}"
 
-if [[ ! -f ${archive} ]] || ! printf '%s  %s\n' "${sha256}" "${archive}" | sha256sum --check --status; then
+if [[ ! -f ${archive} ]] || ! verify_sha256 "${sha256}" "${archive}"; then
     note "downloading ${url}"
     archive_tmp=${archive}.partial
     curl --fail --location --retry 5 --retry-all-errors \
         --output "${archive_tmp}" "${url}"
-    printf '%s  %s\n' "${sha256}" "${archive_tmp}" | sha256sum --check --status ||
-        die "Zig archive checksum mismatch"
+    verify_sha256 "${sha256}" "${archive_tmp}" || die "Zig archive checksum mismatch"
     mv -- "${archive_tmp}" "${archive}"
 fi
 
@@ -68,4 +66,3 @@ mv -- "${staging}" "${zig_dir}"
 staging=
 note "installed Zig ${ZIG_VERSION}: ${zig_bin}"
 printf '%s\n' "${zig_bin}"
-

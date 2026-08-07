@@ -27,8 +27,8 @@ if grep -R -F "${PROJECT_ROOT}" "${package_root}/lib/pkgconfig"; then
     die "pkg-config metadata leaks the build path"
 fi
 
-shared_real=$(find "${package_root}/lib" -maxdepth 1 -type f \( -name 'libghostty-vt.so.*' -o -name 'libghostty-vt*.dylib' \) | head -n 1)
-[[ -n ${shared_real} ]] || die "packaged shared library is missing"
+shared_real=$(shared_library "${package_root}/lib" "${target_os}") ||
+    die "packaged shared library is missing"
 file_output=$(file "${shared_real}")
 case "${target_arch}" in
     amd64) [[ ${file_output} == *x86-64* ]] || die "shared library is not x86-64: ${file_output}" ;;
@@ -61,6 +61,9 @@ if [[ ${target_os} == darwin && $(uname -s) == Darwin ]]; then
     ' <<<"${load_commands}")
     [[ ${min_os} == 12.0 || ${min_os} == 12.0.0 ]] ||
         die "Darwin deployment target is ${min_os:-unknown}, expected macOS 12.0"
+    install_name=$(otool -D "${shared_real}" | tail -n 1 | sed 's/^[[:space:]]*//')
+    [[ ${install_name} != /* ]] ||
+        die "Darwin install name is not relocatable: ${install_name}"
     darwin_symbols=$(nm -gU "${shared_real}")
     grep -q ' _ghostty_build_info$' <<<"${darwin_symbols}" ||
         die "ghostty_build_info is not exported"

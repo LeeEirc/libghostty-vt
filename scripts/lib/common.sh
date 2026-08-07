@@ -27,6 +27,27 @@ require_command() {
     command -v "$1" >/dev/null 2>&1 || die "required command not found: $1"
 }
 
+sha256_file() {
+    local path=$1
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "${path}" | awk '{ print $1 }'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "${path}" | awk '{ print $1 }'
+    else
+        die "neither sha256sum nor shasum is available"
+    fi
+}
+
+verify_sha256() {
+    local expected=$1 path=$2 actual
+    actual=$(sha256_file "${path}")
+    if [[ ${actual} != "${expected}" ]]; then
+        printf 'SHA-256 mismatch for %s: got %s, expected %s\n' \
+            "${path}" "${actual}" "${expected}" >&2
+        return 1
+    fi
+}
+
 validate_versions() {
     [[ ${ZIG_VERSION} =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] ||
         die "ZIG_VERSION must be a release version, got: ${ZIG_VERSION}"
@@ -90,6 +111,25 @@ ghostty_source() {
     printf '%s/ghostty/%s\n' "${CACHE_DIR}" "${GHOSTTY_COMMIT}"
 }
 
+shared_library() {
+    local directory=$1 target_os=$2 candidate
+    local -a candidates=()
+    shopt -s nullglob
+    if [[ ${target_os} == linux ]]; then
+        candidates=("${directory}"/libghostty-vt.so.*)
+    else
+        candidates=("${directory}"/libghostty-vt*.dylib)
+    fi
+    shopt -u nullglob
+    for candidate in "${candidates[@]}"; do
+        if [[ -f ${candidate} && ! -L ${candidate} ]]; then
+            printf '%s\n' "${candidate}"
+            return 0
+        fi
+    done
+    return 1
+}
+
 ensure_safe_managed_path() {
     local path=$1 root=$2
     [[ -n ${path} && ${path} != / && ${path} == "${root}"/* ]] ||
@@ -97,4 +137,3 @@ ensure_safe_managed_path() {
 }
 
 validate_versions
-
