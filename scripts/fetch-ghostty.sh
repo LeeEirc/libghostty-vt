@@ -23,7 +23,7 @@ fi
 mkdir -p -- "$(dirname -- "${mirror}")" "$(dirname -- "${source_dir}")"
 if [[ ! -d ${mirror} ]]; then
     note "creating Ghostty source cache"
-    git clone --bare --filter=blob:none "${GHOSTTY_REPOSITORY}" "${mirror}"
+    git clone --quiet --bare --filter=blob:none "${GHOSTTY_REPOSITORY}" "${mirror}"
 fi
 
 actual_url=$(git -C "${mirror}" remote get-url origin)
@@ -31,7 +31,7 @@ actual_url=$(git -C "${mirror}" remote get-url origin)
     die "cached Ghostty remote is ${actual_url}, expected ${GHOSTTY_REPOSITORY}"
 
 note "fetching Ghostty commit ${GHOSTTY_COMMIT}"
-git -C "${mirror}" fetch --force --depth=1 origin "${GHOSTTY_COMMIT}"
+git -C "${mirror}" fetch --quiet --force --depth=1 origin "${GHOSTTY_COMMIT}"
 fetched=$(git -C "${mirror}" rev-parse FETCH_HEAD)
 [[ ${fetched} == "${GHOSTTY_COMMIT}" ]] ||
     die "Ghostty fetch resolved to ${fetched}, expected ${GHOSTTY_COMMIT}"
@@ -42,7 +42,7 @@ if [[ -e ${source_dir} ]]; then
         rm -rf -- "${source_dir}"
 fi
 git -C "${mirror}" worktree prune
-git -C "${mirror}" worktree add --detach "${source_dir}" "${GHOSTTY_COMMIT}"
+git -C "${mirror}" worktree add --quiet --detach "${source_dir}" "${GHOSTTY_COMMIT}"
 
 checked_out=$(git -C "${source_dir}" rev-parse HEAD)
 [[ ${checked_out} == "${GHOSTTY_COMMIT}" ]] ||

@@ -1,7 +1,7 @@
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-TARGETS := $(shell awk '$$1 !~ /^\#/ && NF { print $$1 }' config/targets.tsv)
+TARGETS := $(shell awk 'NF && substr($$1, 1, 1) != sprintf("%c", 35) { print $$1 }' config/targets.tsv)
 
 .PHONY: help print-config list-targets bootstrap fetch build build-all package package-all test test-full checksums release-assets clean
 

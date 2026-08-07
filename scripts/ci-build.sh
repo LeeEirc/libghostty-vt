@@ -15,11 +15,10 @@ status=${PIPESTATUS[0]}
 set -e
 
 if [[ ${status} -ne 0 ]]; then
-    message=$(tail -n 30 "${log_file}")
+    message=$(tr '\r' '\n' < "${log_file}" | tail -c 6000)
     message=${message//'%'/'%25'}
     message=${message//$'\r'/'%0D'}
     message=${message//$'\n'/'%0A'}
     printf '::error title=Build failed (%s)::%s\n' "${target}" "${message}"
     exit "${status}"
 fi
-
