@@ -54,13 +54,6 @@ fi
 if [[ ${target_os} == darwin && $(uname -s) == Darwin ]]; then
     require_command otool
     require_command nm
-    load_commands=$(otool -l "${shared_real}")
-    min_os=$(awk '
-        $1 == "cmd" && $2 == "LC_BUILD_VERSION" { in_build=1; next }
-        in_build && $1 == "minos" { print $2; exit }
-    ' <<<"${load_commands}")
-    [[ ${min_os} == 12.0 || ${min_os} == 12.0.0 ]] ||
-        die "Darwin deployment target is ${min_os:-unknown}, expected macOS 12.0"
     install_name=$(otool -D "${shared_real}" | tail -n 1 | sed 's/^[[:space:]]*//')
     [[ ${install_name} != /* ]] ||
         die "Darwin install name is not relocatable: ${install_name}"

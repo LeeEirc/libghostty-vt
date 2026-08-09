@@ -13,7 +13,7 @@ GHOSTTY_COMMIT=d4ac93a0395d321b043ee0116dc8a1a384f0fb83
 
 | 包 | Zig target | 兼容基线 |
 |---|---|---|
-| `darwin-arm64` | `aarch64-macos.12.0` | macOS 12 |
+| `darwin-arm64` | `aarch64-macos` | macOS 15+（Actions 实测） |
 | `linux-amd64-glibc` | `x86_64-linux-gnu.2.17` | glibc 2.17 / CentOS 7 |
 | `linux-arm64-glibc` | `aarch64-linux-gnu.2.17` | glibc 2.17 / CentOS 7 |
 | `linux-amd64-musl` | `x86_64-linux-musl` | musl |
@@ -21,7 +21,7 @@ GHOSTTY_COMMIT=d4ac93a0395d321b043ee0116dc8a1a384f0fb83
 
 所有库使用 `ReleaseFast`、`-Dcpu=baseline` 和 SIMD 构建。每个平台提供静态库、动态库、C 头文件、可迁移 pkg-config 文件、构建元数据及完整的相关许可证。Release 另附独立符号包和 `SHA256SUMS`。
 
-上游在 macOS 宿主构建时默认采用 macOS 13；本仓库在精确 commit 上应用 [`patches/ghostty-preserve-macos-deployment-target.patch`](patches/ghostty-preserve-macos-deployment-target.patch)，只保留调用方显式传入的 macOS 12 deployment target。最终产物会再用 `otool` 验证。
+Darwin 包直接使用未修改的 Ghostty 上游源码和默认 deployment target。本仓库只承诺 macOS 15 及以上版本，并在 Apple Silicon `macos-15` Actions runner 上构建和验证，不额外维护更早版本的兼容补丁。
 
 ## 本地构建
 
@@ -83,7 +83,7 @@ import "C"
 
 ## CI 与 Release
 
-[`ci.yml`](.github/workflows/ci.yml) 会在 push 和 pull request 上并行构建、打包并运行五个平台的验证。Linux 使用各自基线容器，Darwin 在 Apple Silicon `macos-14` runner 上检查 macOS 12 deployment target 并运行 C/CGO 测试。
+[`ci.yml`](.github/workflows/ci.yml) 会在 push 和 pull request 上并行构建、打包并运行五个平台的验证。Linux 使用各自基线容器，Darwin 在 Apple Silicon `macos-15` runner 上运行 C/CGO 测试。
 
 [`release.yml`](.github/workflows/release.yml) 支持两种方式：
 

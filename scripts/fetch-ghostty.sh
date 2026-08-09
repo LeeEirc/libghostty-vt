@@ -13,8 +13,9 @@ source_dir=$(ghostty_source)
 
 if [[ -d ${source_dir} ]] &&
     actual=$(git -C "${source_dir}" rev-parse HEAD 2>/dev/null) &&
-    [[ ${actual} == "${GHOSTTY_COMMIT}" ]]; then
-    "${SCRIPT_DIR}/apply-patches.sh" "${source_dir}"
+    [[ ${actual} == "${GHOSTTY_COMMIT}" ]] &&
+    git -C "${source_dir}" diff --quiet &&
+    git -C "${source_dir}" diff --cached --quiet; then
     note "using cached Ghostty ${GHOSTTY_COMMIT}"
     printf '%s\n' "${source_dir}"
     exit 0
@@ -47,6 +48,5 @@ git -C "${mirror}" worktree add --quiet --detach "${source_dir}" "${GHOSTTY_COMM
 checked_out=$(git -C "${source_dir}" rev-parse HEAD)
 [[ ${checked_out} == "${GHOSTTY_COMMIT}" ]] ||
     die "checked out Ghostty commit is ${checked_out}, expected ${GHOSTTY_COMMIT}"
-"${SCRIPT_DIR}/apply-patches.sh" "${source_dir}"
 note "checked out Ghostty ${GHOSTTY_COMMIT}: ${source_dir}"
 printf '%s\n' "${source_dir}"

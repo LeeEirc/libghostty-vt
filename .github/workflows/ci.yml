@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - target: darwin-arm64
-            runner: macos-14
+            runner: macos-15
             cgo: true
           - target: linux-amd64-glibc
             runner: ubuntu-24.04

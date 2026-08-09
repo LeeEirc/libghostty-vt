@@ -57,7 +57,7 @@ jobs:
       matrix:
         include:
           - target: darwin-arm64
-            runner: macos-14
+            runner: macos-15
             cgo: true
           - target: linux-amd64-glibc
             runner: ubuntu-24.04
@@ -154,7 +154,7 @@ jobs:
             "- Zig: ${ZIG_VERSION}" \
             "- Optimization: ReleaseFast, baseline CPU" \
             "- Linux glibc baseline: 2.17" \
-            "- macOS deployment target: 12.0" > "${notes}"
+            "- macOS support: 15+" > "${notes}"
 
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release edit "${RELEASE_TAG}" \
