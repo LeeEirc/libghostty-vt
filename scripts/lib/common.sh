@@ -75,11 +75,6 @@ release_tag() {
     printf 'ghostty-%s-zig-%s\n' "$(short_commit)" "${ZIG_VERSION}"
 }
 
-build_version() {
-    # Ghostty requires -Dlib-version-string to be valid semantic versioning.
-    printf '0.1.0-dev.%s+zig.%s\n' "$(short_commit)" "${ZIG_VERSION}"
-}
-
 build_root() {
     printf '%s/%s/%s\n' "${BUILD_DIR}" "$(release_tag)" "$1"
 }

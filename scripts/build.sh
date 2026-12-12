@@ -19,20 +19,17 @@ mkdir -p -- "${target_root}" "${CACHE_DIR}/zig-global" "${CACHE_DIR}/zig-local/$
 note "building ${package_target} (${zig_target})"
 (
     cd "${source_dir}"
-    "${zig_bin}" build \
+    export ZIG_GLOBAL_CACHE_DIR="${CACHE_DIR}/zig-global"
+    "${zig_bin}" build -j2 --maxrss 2147483648 \
         --prefix "${prefix}" \
-        --global-cache-dir "${CACHE_DIR}/zig-global" \
+        --pkg-dir "${CACHE_DIR}/zig-pkg" \
         --cache-dir "${CACHE_DIR}/zig-local/${package_target}" \
         -Dtarget="${zig_target}" \
         -Dcpu=baseline \
         -Doptimize=ReleaseFast \
-        -Dapp-runtime=none \
         -Demit-lib-vt=true \
         -Demit-xcframework=false \
-        -Dsentry=false \
-        -Di18n=false \
-        -Dsimd=true \
-        -Dlib-version-string="$(build_version)"
+        -Dsimd=true
 )
 
 [[ -d ${prefix}/include/ghostty ]] || die "Ghostty headers were not installed"
