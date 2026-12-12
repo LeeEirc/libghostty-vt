@@ -10,9 +10,10 @@ source "${SCRIPT_DIR}/lib/common.sh"
 destination=$1
 source_dir=$(ghostty_source)
 zig_dir=$(zig_root)
-package_cache=${CACHE_DIR}/zig-global/p
+package_cache=${CACHE_DIR}/zig-pkg
 
 require_command curl
+require_command jq
 
 [[ -f ${source_dir}/LICENSE ]] || die "Ghostty LICENSE is missing; run make fetch/build first"
 [[ -f ${zig_dir}/LICENSE ]] || die "Zig LICENSE is missing; run make bootstrap/build first"
@@ -21,8 +22,6 @@ mkdir -p \
     "${destination}/ghostty" \
     "${destination}/third-party/zig" \
     "${destination}/third-party/llvm" \
-    "${destination}/third-party/uucode" \
-    "${destination}/third-party/highway" \
     "${CACHE_DIR}/downloads/licenses"
 
 cp -- "${source_dir}/LICENSE" "${destination}/ghostty/LICENSE"
@@ -34,26 +33,18 @@ for llvm_license in libcxx libcxxabi libunwind; do
     cp -- "${path}" "${destination}/third-party/llvm/${llvm_license}-LICENSE.TXT"
 done
 
-uucode_hash=$(awk '
-    /\/\/ jacobsandlund\/uucode/ { found=1; next }
-    found && /\.hash =/ { gsub(/[",]/, "", $3); print $3; exit }
-' "${source_dir}/build.zig.zon")
-[[ -n ${uucode_hash} ]] || die "could not resolve uucode package hash"
-uucode_dir=${package_cache}/${uucode_hash}
-[[ -f ${uucode_dir}/LICENSE.md ]] || die "uucode license missing from Zig package cache"
-cp -- "${uucode_dir}/LICENSE.md" "${destination}/third-party/uucode/LICENSE.md"
-
-highway_hash=$(awk '
-    /\/\/ google\/highway/ { found=1; next }
-    found && /\.hash =/ { gsub(/[",]/, "", $3); print $3; exit }
-' "${source_dir}/pkg/highway/build.zig.zon")
-[[ -n ${highway_hash} ]] || die "could not resolve highway package hash"
-highway_dir=${package_cache}/${highway_hash}
-[[ -f ${highway_dir}/LICENSE ]] || die "highway license missing from Zig package cache"
-cp -- "${highway_dir}/LICENSE" "${destination}/third-party/highway/LICENSE"
-if [[ -f ${highway_dir}/LICENSE-BSD3 ]]; then
-    cp -- "${highway_dir}/LICENSE-BSD3" "${destination}/third-party/highway/LICENSE-BSD3"
-fi
+# Use the same linked dependencies as the pinned libghostty-vt source.
+linked=$(jq -er '.third_party[] | select(.use == "linked") |
+    [.name, .kind, (.hash // .path)] | @tsv' "${source_dir}/deps/libghostty-vt-third-party.json")
+while read -r component kind location; do
+    case "${kind}" in
+        zig-package) directory=${package_cache}/${location} ;;
+        vendored) directory=${source_dir}/${location} ;;
+        *) die "unknown dependency kind for ${component}: ${kind}" ;;
+    esac
+    mkdir -p -- "${destination}/third-party/${component}"
+    cp -- "${directory}"/LICENSE* "${destination}/third-party/${component}/"
+done <<<"${linked}"
 
 while read -r component filename expected_sha url; do
     [[ -n ${component} && ${component:0:1} != '#' ]] || continue

@@ -67,7 +67,7 @@ mkdir -p -- "${package_root}/lib/pkgconfig" "${symbols_root}/lib" "${DIST_DIR}"
 
 cp -a -- "${prefix}/include" "${package_root}/include"
 cp -a -- "${prefix}/lib/." "${package_root}/lib/"
-for pc in "${prefix}"/share/pkgconfig/*.pc; do
+for pc in "${prefix}"/lib/pkgconfig/*.pc; do
     [[ -f ${pc} ]] || die "pkg-config metadata is missing from ${prefix}"
     awk 'NR == 1 { print "prefix=${pcfiledir}/../.."; next } { print }' "${pc}" > \
         "${package_root}/lib/pkgconfig/$(basename -- "${pc}")"

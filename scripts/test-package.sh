@@ -31,7 +31,7 @@ shared_real=$(shared_library "${package_root}/lib" "${target_os}") ||
     die "packaged shared library is missing"
 file_output=$(file "${shared_real}")
 case "${target_arch}" in
-    amd64) [[ ${file_output} == *x86-64* ]] || die "shared library is not x86-64: ${file_output}" ;;
+    amd64) [[ ${file_output} == *x86-64* || ${file_output} == *x86_64* ]] || die "shared library is not x86-64: ${file_output}" ;;
     arm64) [[ ${file_output} == *aarch64* || ${file_output} == *arm64* ]] || die "shared library is not arm64: ${file_output}" ;;
 esac
 
@@ -40,7 +40,7 @@ if [[ ${target_os} == linux ]]; then
     dynamic_section=$(readelf -d "${shared_real}")
     grep -q '(SONAME)' <<<"${dynamic_section}" || die "ELF shared library has no SONAME"
     dynamic_symbols=$(readelf --dyn-syms --wide "${shared_real}")
-    grep -q ' ghostty_build_info$' <<<"${dynamic_symbols}" ||
+    grep -Eq ' ghostty_build_info(@@[^ ]+)?$' <<<"${dynamic_symbols}" ||
         die "ghostty_build_info is not exported"
     if [[ ${target_libc} == glibc ]]; then
         max_glibc=$(readelf --version-info "${shared_real}" |
@@ -96,7 +96,8 @@ if [[ ${target_os}:${target_arch}:${target_libc}:${host_os}:${host_arch} == linu
 fi
 
 
-if [[ ${target_os}:${target_arch}:${host_os}:${host_arch} == darwin:arm64:Darwin:arm64 ]]; then
+if [[ ${target_os}:${target_arch}:${host_os}:${host_arch} == darwin:arm64:Darwin:arm64 ||
+      ${target_os}:${target_arch}:${host_os}:${host_arch} == darwin:amd64:Darwin:x86_64 ]]; then
     require_command cc
     require_command pkg-config
     smoke_dir=$(mktemp -d)
@@ -116,8 +117,7 @@ if [[ ${target_os}:${target_arch}:${host_os}:${host_arch} == darwin:arm64:Darwin
             cd "${PROJECT_ROOT}/tests/cgo"
             CGO_CFLAGS=$(pkg-config --cflags libghostty-vt) \
             CGO_LDFLAGS=$(pkg-config --libs libghostty-vt) \
-            DYLD_LIBRARY_PATH=${package_root}/lib \
-            go run .
+            go run -ldflags="-r '${package_root}/lib'" .
             CGO_CFLAGS=$(pkg-config --cflags libghostty-vt-static) \
             CGO_LDFLAGS=$(pkg-config --libs libghostty-vt-static) \
             go run .

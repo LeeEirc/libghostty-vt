@@ -2,18 +2,19 @@
 
 这个仓库为 C/CGO 使用者构建并发布 Ghostty 的 `libghostty-vt`。使用预编译包时不需要安装 Zig，也不需要下载 Ghostty 源码。
 
-默认版本锁定在 [`config/versions.env`](config/versions.env)：
+默认构建 [libghostty-vt 1.1.0](https://github.com/ghostty-org/ghostty/tree/vt-1.1.0)，版本锁定在 [`config/versions.env`](config/versions.env)。
 
 ```text
-ZIG_VERSION=0.15.2
-GHOSTTY_COMMIT=d4ac93a0395d321b043ee0116dc8a1a384f0fb83
+ZIG_VERSION=0.17.1
+GHOSTTY_COMMIT=58deb5fb92503433c9da25047f9e7932b0ef1a2c
 ```
 
 ## 支持的包
 
 | 包 | Zig target | 兼容基线 |
 |---|---|---|
-| `darwin-arm64` | `aarch64-macos` | macOS 15+（Actions 实测） |
+| `darwin-arm64` | `aarch64-macos` | macOS 15+ |
+| `darwin-amd64` | `x86_64-macos` | macOS 15+ |
 | `linux-amd64-glibc` | `x86_64-linux-gnu.2.17` | glibc 2.17 / CentOS 7 |
 | `linux-arm64-glibc` | `aarch64-linux-gnu.2.17` | glibc 2.17 / CentOS 7 |
 | `linux-amd64-musl` | `x86_64-linux-musl` | musl |
@@ -21,7 +22,7 @@ GHOSTTY_COMMIT=d4ac93a0395d321b043ee0116dc8a1a384f0fb83
 
 所有库使用 `ReleaseFast`、`-Dcpu=baseline` 和 SIMD 构建。每个平台提供静态库、动态库、C 头文件、可迁移 pkg-config 文件、构建元数据及完整的相关许可证。Release 另附独立符号包和 `SHA256SUMS`。
 
-Darwin 包直接使用未修改的 Ghostty 上游源码和默认 deployment target。本仓库只承诺 macOS 15 及以上版本，并在 Apple Silicon `macos-15` Actions runner 上构建和验证，不额外维护更早版本的兼容补丁。
+Darwin 包使用上游默认 deployment target，支持 macOS 15 及以上版本。Actions 分别在 `macos-15` 和 `macos-15-intel` 上构建和验证。
 
 ## 本地构建
 
@@ -31,12 +32,11 @@ Darwin 包直接使用未修改的 Ghostty 上游源码和默认 deployment targ
 make print-config
 make list-targets
 make build TARGET=linux-amd64-glibc
-make build-all
 make package TARGET=linux-amd64-glibc
 make test TARGET=linux-amd64-glibc
 ```
 
-Linux amd64 可以交叉编译全部五个目标。为 Linux arm64 主包拆分符号时还需要 `aarch64-linux-gnu-objcopy`；Darwin 最终符号包由 macOS Actions runner 生成。设置 `STRIP_MODE=require` 可以在缺少对应符号工具时直接失败。
+本地验证时只构建与主机匹配的目标。其他平台由 Actions 在对应架构上构建和测试。设置 `STRIP_MODE=require` 可以在缺少对应符号工具时直接失败。
 
 完整 Linux 运行测试使用 Docker：
 
@@ -52,14 +52,15 @@ make test-full TARGET=linux-amd64-musl
 临时覆盖默认版本时，必须提供 Ghostty 的完整 40 位 SHA：
 
 ```bash
-ZIG_VERSION=0.15.2 \
-GHOSTTY_COMMIT=d4ac93a0395d321b043ee0116dc8a1a384f0fb83 \
+ZIG_VERSION=0.17.1 \
+GHOSTTY_COMMIT=58deb5fb92503433c9da25047f9e7932b0ef1a2c \
 make package TARGET=linux-amd64-glibc
 ```
 
-## 在 koko / Go CGO 中使用
+## 安装预编译包
 
-解压对应平台的主包，然后指定其中的 pkg-config 目录：
+从 [Releases](https://github.com/LeeEirc/libghostty-vt/releases) 下载同一版本的 `SHA256SUMS` 和对应平台的主包。
+使用 `shasum -a 256` 检查主包的哈希值与清单中的同名文件一致，再解压并指定其中的 pkg-config 目录。
 
 ```bash
 export LIBGHOSTTY_VT_ROOT=/path/to/libghostty-vt
@@ -83,7 +84,7 @@ import "C"
 
 ## CI 与 Release
 
-[`ci.yml`](.github/workflows/ci.yml) 会在 push 和 pull request 上并行构建、打包并运行五个平台的验证。Linux 使用各自基线容器，Darwin 在 Apple Silicon `macos-15` runner 上运行 C/CGO 测试。
+[`ci.yml`](.github/workflows/ci.yml) 会在推送到 master 和提交 pull request 时并行构建、打包并验证六个目标。Linux 使用各自基线容器，Darwin 在两种架构上运行 C/CGO 测试。
 
 [`release.yml`](.github/workflows/release.yml) 支持两种方式：
 
@@ -91,12 +92,12 @@ import "C"
 
    ```bash
    make print-config
-   git tag ghostty-d4ac93a0395d-zig-0.15.2
-   git push origin ghostty-d4ac93a0395d-zig-0.15.2
+   git tag ghostty-58deb5fb9250-zig-0.17.1
+   git push origin ghostty-58deb5fb9250-zig-0.17.1
    ```
 
 2. 在 GitHub Actions 中手动运行 `Release`，可留空并读取固定配置，也可输入其他 Zig 版本和 Ghostty 完整 SHA。
 
 Release 标签格式为 `ghostty-<12位Ghostty SHA>-zig-<Zig版本>`。如果 Release 已存在，工作流更新说明并使用 `--clobber` 覆盖同名 Assets。
 
-> Ghostty 的 libghostty C API 仍可能发生不兼容变化，因此每个包都绑定到精确 commit。
+每个包的 `BUILDINFO.json` 记录完整的 Ghostty commit、Zig 版本和编译目标。

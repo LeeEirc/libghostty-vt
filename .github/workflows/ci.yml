@@ -18,6 +18,9 @@ jobs:
           - target: darwin-arm64
             runner: macos-15
             cgo: true
+          - target: darwin-amd64
+            runner: macos-15-intel
+            cgo: true
           - target: linux-amd64-glibc
             runner: ubuntu-24.04
             cgo: true

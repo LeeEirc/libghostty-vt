@@ -59,6 +59,9 @@ jobs:
           - target: darwin-arm64
             runner: macos-15
             cgo: true
+          - target: darwin-amd64
+            runner: macos-15-intel
+            cgo: true
           - target: linux-amd64-glibc
             runner: ubuntu-24.04
             cgo: true
@@ -135,12 +138,20 @@ jobs:
       - name: Verify the complete asset matrix
         run: |
           source scripts/lib/common.sh
+          expected=0
+          version=
           for target in $(list_targets); do
             base="dist/libghostty-vt-$(short_commit)-zig-${ZIG_VERSION}-${target}"
             test -f "${base}.tar.gz"
             test -f "${base}.symbols.tar.gz"
+            current=$(tar -xOf "${base}.tar.gz" libghostty-vt/lib/pkgconfig/libghostty-vt-static.pc | awk '$1 == "Version:" { print $2 }')
+            test -n "${current}"
+            test "${version:-${current}}" = "${current}"
+            version=${current}
+            expected=$((expected + 2))
           done
-          test "$(find dist -maxdepth 1 -type f -name '*.tar.gz' | wc -l)" -eq 10
+          test "$(find dist -maxdepth 1 -type f -name '*.tar.gz' | wc -l)" -eq "${expected}"
+          echo "VT_VERSION=${version}" >> "$GITHUB_ENV"
           ./scripts/checksums.sh
           (cd dist && sha256sum -c SHA256SUMS)
 
@@ -158,12 +169,12 @@ jobs:
 
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release edit "${RELEASE_TAG}" \
-              --title "libghostty-vt ${RELEASE_TAG}" \
+              --title "libghostty-vt ${VT_VERSION} (Zig ${ZIG_VERSION})" \
               --notes-file "${notes}"
           else
             gh release create "${RELEASE_TAG}" \
               --target "${GITHUB_SHA}" \
-              --title "libghostty-vt ${RELEASE_TAG}" \
+              --title "libghostty-vt ${VT_VERSION} (Zig ${ZIG_VERSION})" \
               --notes-file "${notes}"
           fi
 
